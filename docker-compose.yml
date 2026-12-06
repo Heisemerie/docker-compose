@@ -1,0 +1,63 @@
+# Local databases for backend development: Postgres, MongoDB and Redis.
+# Example URLs to connect to databases:
+#   POSTGRES_URI=postgres://postgres:12345@localhost:5432/{db_name}
+#   MONGO_URI=mongodb://localhost:27017/{db_name}?directConnection=true
+#   REDIS_URL=redis://localhost:6379
+
+name: databases
+
+services:
+  postgres:
+    restart: unless-stopped
+    image: postgres:19.0-alpine3.23
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: 12345
+      POSTGRES_DB: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mongo:
+    restart: unless-stopped
+    image: mongo:8.3.17-noble
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    # Pings the server and initiates the replica set on first start (it has no primary until then).
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'mongosh --quiet --eval "try { rs.status().ok } catch (e) { rs.initiate({ _id: ''rs0'', members: [{ _id: 0, host: ''localhost:27017'' }] }).ok }"',
+        ]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+  redis:
+    restart: unless-stopped
+    image: redis:8.12-alpine3.23
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  mongo_data:
+  postgres_data:
+  redis_data:
